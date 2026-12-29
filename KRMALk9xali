@@ -1,0 +1,565 @@
+-- AdvancedTracker - original layout with hidden editor
+-- Reconstructed from the user's Lynd dump; missing _u* references were not recoverable.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+
+local function formatTime(seconds)
+    seconds = math.max(0, math.floor(tonumber(seconds) or 0))
+    local hours = math.floor(seconds / 3600)
+    local minutes = math.floor((seconds % 3600) / 60)
+    local secs = seconds % 60
+    return string.format("%02d:%02d:%02d", hours, minutes, secs)
+end
+
+local function notify(title, message, duration)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title,
+            Text = message,
+            Duration = duration or 3
+        })
+    end)
+end
+
+local sound = Instance.new("Sound")
+sound.SoundId = "rbxassetid://9118823104"
+sound.Volume = 3
+sound.Parent = SoundService
+
+local oldGui = game:GetService("CoreGui"):FindFirstChild("AdvancedTracker")
+if oldGui then oldGui:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AdvancedTracker"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = game:GetService("CoreGui")
+
+-- Original M button
+local mButton = Instance.new("TextButton")
+mButton.Name = "OpenButton"
+mButton.Size = UDim2.new(0, 45, 0, 45)
+mButton.Position = UDim2.new(0, 10, 0.5, -20)
+mButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+mButton.Text = "M"
+mButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+mButton.TextScaled = true
+mButton.Font = Enum.Font.SourceSansBold
+mButton.ZIndex = 10
+mButton.Parent = gui
+local mCorner = Instance.new("UICorner")
+mCorner.CornerRadius = UDim.new(1, 0)
+mCorner.Parent = mButton
+
+-- Original main window dimensions, colors and layout
+local main = Instance.new("Frame")
+main.Name = "MainFrame"
+main.Size = UDim2.new(0, 500, 0, 380)
+main.Position = UDim2.new(0.5, -250, 0.5, -210)
+main.BackgroundColor3 = Color3.fromRGB(25, 0, 45)
+main.BorderSizePixel = 0
+main.Visible = false
+main.Active = true
+main.Parent = gui
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, 0, 0, 40)
+title.BackgroundColor3 = Color3.fromRGB(50, 0, 80)
+title.Text = "إحتساب النقاط"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.Parent = main
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = title
+
+local byline = Instance.new("TextLabel")
+byline.Name = "Byline"
+byline.Size = UDim2.new(1, 0, 0, 20)
+byline.Position = UDim2.new(0, 0, 0, 40)
+byline.BackgroundTransparency = 1
+byline.Text = "by mourd1123 " .. utf8.char(0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD)
+byline.TextColor3 = Color3.fromRGB(180, 150, 255)
+byline.TextScaled = true
+byline.Font = Enum.Font.GothamBold
+byline.Parent = main
+
+local timeLabel = Instance.new("TextLabel")
+timeLabel.Name = "MyTimeLabel"
+timeLabel.Position = UDim2.new(0, 0, 0, 65)
+timeLabel.Size = UDim2.new(1, 0, 0, 30)
+timeLabel.Text = "مدة بقائك: 00:00:00"
+timeLabel.TextColor3 = Color3.fromRGB(180, 255, 255)
+timeLabel.BackgroundTransparency = 1
+timeLabel.TextScaled = true
+timeLabel.Font = Enum.Font.SourceSansBold
+timeLabel.Parent = main
+
+local searchBox = Instance.new("TextBox")
+searchBox.Name = "SearchBox"
+searchBox.Size = UDim2.new(0.7, -10, 0, 35)
+searchBox.Position = UDim2.new(0.05, 0, 0, 110)
+searchBox.PlaceholderText = "اكتب اسم لاعب"
+searchBox.Text = ""
+searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+searchBox.PlaceholderColor3 = Color3.fromRGB(180, 150, 190)
+searchBox.BackgroundColor3 = Color3.fromRGB(60, 0, 90)
+searchBox.TextScaled = true
+searchBox.Font = Enum.Font.Gotham
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = main
+local searchCorner = Instance.new("UICorner")
+searchCorner.CornerRadius = UDim.new(0, 10)
+searchCorner.Parent = searchBox
+
+local searchButton = Instance.new("TextButton")
+searchButton.Name = "SearchButton"
+searchButton.Size = UDim2.new(0.2, 0, 0, 35)
+searchButton.Position = UDim2.new(0.75, 0, 0, 110)
+searchButton.Text = "بدأ"
+searchButton.BackgroundColor3 = Color3.fromRGB(120, 0, 180)
+searchButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+searchButton.TextScaled = true
+searchButton.Font = Enum.Font.GothamBold
+searchButton.Parent = main
+local searchCorner2 = Instance.new("UICorner")
+searchCorner2.CornerRadius = UDim.new(0, 10)
+searchCorner2.Parent = searchButton
+
+local list = Instance.new("ScrollingFrame")
+list.Name = "PlayerList"
+list.Size = UDim2.new(1, -20, 0, 230)
+list.Position = UDim2.new(0, 10, 0, 150)
+list.BackgroundTransparency = 1
+list.CanvasSize = UDim2.new(0, 0, 0, 0)
+list.ScrollBarThickness = 6
+list.Parent = main
+local listLayout = Instance.new("UIListLayout")
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Padding = UDim.new(0, 4)
+listLayout.Parent = list
+listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
+end)
+
+-- Hidden control button: 18x35, translucent, at the right edge.
+local hiddenButton = Instance.new("TextButton")
+hiddenButton.Name = "HiddenEditorButton"
+hiddenButton.Size = UDim2.new(0, 18, 0, 35)
+hiddenButton.Position = UDim2.new(1, -18, 0.5, -17)
+hiddenButton.BackgroundColor3 = Color3.fromRGB(80, 0, 110)
+hiddenButton.BackgroundTransparency = 0.65
+hiddenButton.Text = ""
+hiddenButton.AutoButtonColor = true
+hiddenButton.Parent = gui
+
+-- Data is keyed by UserId so players with similar names never share records.
+local records = {}
+local cards = {}
+local localStartTime = tick()
+local localTimeOffset = 0
+local nextLayoutOrder = 0
+
+local function currentPlayerDuration(record, now)
+    local elapsed = record.TotalTime or 0
+    if record.JoinTime then elapsed = elapsed + (now - record.JoinTime) end
+    return math.max(0, elapsed)
+end
+
+local function updateRecordLabel(userId)
+    local record = records[userId]
+    local card = cards[userId]
+    if not record or not card or not card.Parent then return end
+    local info = card:FindFirstChild("InfoLabel")
+    if not info then return end
+    info.Text = string.format("دخول: %d | خروج: %d | مدة: %s",
+        record.Entered or 0,
+        record.Exited or 0,
+        formatTime(currentPlayerDuration(record, tick())))
+end
+
+local function createCard(player, record)
+    if cards[player.UserId] and cards[player.UserId].Parent then return cards[player.UserId] end
+
+    local card = Instance.new("Frame")
+    card.Name = "Player_" .. tostring(player.UserId)
+    card.Size = UDim2.new(1, 0, 0, 60)
+    card.BackgroundColor3 = Color3.fromRGB(60, 0, 90)
+    card.BorderSizePixel = 0
+    card.LayoutOrder = nextLayoutOrder
+    nextLayoutOrder = nextLayoutOrder + 1
+    card.Parent = list
+    local cardCorner = Instance.new("UICorner")
+    cardCorner.CornerRadius = UDim.new(0, 10)
+    cardCorner.Parent = card
+
+    local avatar = Instance.new("ImageLabel")
+    avatar.Name = "Avatar"
+    avatar.Size = UDim2.new(0, 50, 0, 50)
+    avatar.Position = UDim2.new(0, 5, 0, 5)
+    avatar.Image = "https://www.roblox.com/headshot-thumbnail/image?userId=" .. tostring(player.UserId) .. "&width=150&height=150&format=png"
+    avatar.BackgroundTransparency = 1
+    avatar.Parent = card
+
+    -- Center name and info in the space between avatar and action icons.
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Name = "PlayerName"
+    nameLabel.Position = UDim2.new(0, 60, 0, 5)
+    nameLabel.Size = UDim2.new(0.5, 0, 0, 20)
+    nameLabel.Text = player.Name
+    nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.TextScaled = true
+    nameLabel.Font = Enum.Font.SourceSansBold
+    nameLabel.Parent = card
+
+    local info = Instance.new("TextLabel")
+    info.Name = "InfoLabel"
+    info.Position = UDim2.new(0, 60, 0, 30)
+    info.Size = UDim2.new(0.6, 0, 0, 20)
+    info.TextColor3 = Color3.fromRGB(200, 150, 255)
+    info.BackgroundTransparency = 1
+    info.TextScaled = true
+    info.Font = Enum.Font.SourceSans
+    info.Parent = card
+
+    local deleteButton = Instance.new("TextButton")
+    deleteButton.Name = "DeleteButton"
+    deleteButton.Size = UDim2.new(0, 30, 0, 30)
+    deleteButton.Position = UDim2.new(1, -35, 0.5, -15)
+    deleteButton.Text = "✖"
+    deleteButton.TextColor3 = Color3.fromRGB(220, 20, 65)
+    deleteButton.TextScaled = true
+    deleteButton.Font = Enum.Font.SourceSansBold
+    deleteButton.BackgroundColor3 = Color3.fromRGB(130, 0, 70)
+    deleteButton.Parent = card
+    local deleteCorner = Instance.new("UICorner")
+    deleteCorner.CornerRadius = UDim.new(0, 5)
+    deleteCorner.Parent = deleteButton
+
+    local copyButton = Instance.new("TextButton")
+    copyButton.Name = "CopyButton"
+    copyButton.Size = UDim2.new(0, 30, 0, 30)
+    copyButton.Position = UDim2.new(1, -70, 0.5, -15)
+    copyButton.Text = utf8.char(0xFFFD, 0xFFFD)
+    copyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    copyButton.TextScaled = true
+    copyButton.Font = Enum.Font.SourceSansBold
+    copyButton.BackgroundColor3 = Color3.fromRGB(100, 0, 130)
+    copyButton.Parent = card
+    local copyCorner = Instance.new("UICorner")
+    copyCorner.CornerRadius = UDim.new(0, 5)
+    copyCorner.Parent = copyButton
+
+    deleteButton.MouseButton1Click:Connect(function()
+        if cards[player.UserId] == card then cards[player.UserId] = nil end
+        card:Destroy()
+    end)
+
+    copyButton.MouseButton1Click:Connect(function()
+        local text = string.format("%s: مدة البقاء %s | دخول %d | خروج %d",
+            player.Name,
+            formatTime(currentPlayerDuration(record, tick())),
+            record.Entered or 0,
+            record.Exited or 0)
+        if type(setclipboard) == "function" then
+            local ok = pcall(setclipboard, text)
+            if ok then
+                notify("تم النسخ", "تم نسخ معلومات اللاعب إلى الحافظة.", 3)
+            else
+                notify("تعذر النسخ", text, 4)
+            end
+        else
+            notify("النسخ غير مدعوم", text, 5)
+        end
+    end)
+
+    cards[player.UserId] = card
+    updateRecordLabel(player.UserId)
+    return card
+end
+
+local function ensureRecord(player, isNewJoin)
+    local id = player.UserId
+    local record = records[id]
+    if not record then
+        record = {
+            UserId = id,
+            Name = player.Name,
+            Entered = isNewJoin and 1 or 0,
+            Exited = 0,
+            TotalTime = 0,
+            JoinTime = tick(),
+        }
+        records[id] = record
+    elseif isNewJoin then
+        record.Name = player.Name
+        record.Entered = (record.Entered or 0) + 1
+        record.JoinTime = tick()
+    else
+        record.Name = player.Name
+        if not record.JoinTime then record.JoinTime = tick() end
+    end
+    createCard(player, record)
+    updateRecordLabel(id)
+    return record
+end
+
+local function findPlayerByName(text)
+    local query = string.lower((text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if query == "" then return nil end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if string.find(string.lower(player.Name), query, 1, true)
+            or string.find(string.lower(player.DisplayName), query, 1, true) then
+            return player
+        end
+    end
+    return nil
+end
+
+searchButton.MouseButton1Click:Connect(function()
+    local player = findPlayerByName(searchBox.Text)
+    if player then
+        ensureRecord(player, false)
+        local card = cards[player.UserId]
+        if card then list.CanvasPosition = Vector2.new(0, math.max(0, card.LayoutOrder * 64)) end
+    else
+        notify("بحث", "لم يتم العثور على لاعب متصل بهذا الاسم.", 3)
+    end
+end)
+
+-- Hidden editor panel. Player edits and local duration edits are separate.
+local editor = Instance.new("Frame")
+editor.Name = "HiddenEditorPanel"
+editor.Size = UDim2.new(0, 285, 0, 390)
+editor.Position = UDim2.new(1, -305, 0.5, -195)
+editor.BackgroundColor3 = Color3.fromRGB(25, 0, 45)
+editor.BorderSizePixel = 0
+editor.Visible = false
+editor.Active = true
+editor.Parent = gui
+local editorCorner = Instance.new("UICorner")
+editorCorner.CornerRadius = UDim.new(0, 10)
+editorCorner.Parent = editor
+
+local editorTitle = Instance.new("TextLabel")
+editorTitle.Size = UDim2.new(1, 0, 0, 32)
+editorTitle.BackgroundColor3 = Color3.fromRGB(50, 0, 80)
+editorTitle.Text = "المفقود لحن"
+editorTitle.TextColor3 = Color3.new(1, 1, 1)
+editorTitle.TextScaled = true
+editorTitle.Font = Enum.Font.GothamBold
+editorTitle.Parent = editor
+local editorTitleCorner = Instance.new("UICorner")
+editorTitleCorner.CornerRadius = UDim.new(0, 10)
+editorTitleCorner.Parent = editorTitle
+
+local function makeLabel(parent, text, y, height)
+    local label = Instance.new("TextLabel")
+    label.Position = UDim2.new(0, 10, 0, y)
+    label.Size = UDim2.new(1, -20, 0, height or 20)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(220, 205, 255)
+    label.TextScaled = true
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = parent
+    return label
+end
+
+local function makeBox(parent, placeholder, x, y, width)
+    local box = Instance.new("TextBox")
+    box.Position = UDim2.new(0, x, 0, y)
+    box.Size = UDim2.new(0, width, 0, 28)
+    box.BackgroundColor3 = Color3.fromRGB(60, 0, 90)
+    box.TextColor3 = Color3.new(1, 1, 1)
+    box.PlaceholderColor3 = Color3.fromRGB(190, 170, 205)
+    box.PlaceholderText = placeholder
+    box.Text = ""
+    box.TextScaled = true
+    box.Font = Enum.Font.Gotham
+    box.ClearTextOnFocus = false
+    box.Parent = parent
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 6)
+    corner.Parent = box
+    return box
+end
+
+makeLabel(editor, "اسم اللاعب", 38, 18)
+local editName = makeBox(editor, "اكتب اسم اللاعب", 10, 58, 265)
+makeLabel(editor, "مرات الدخول / الخروج", 92, 18)
+local editEntered = makeBox(editor, "دخول", 10, 114, 82)
+local editExited = makeBox(editor, "خروج", 101, 114, 82)
+local editHours = makeBox(editor, "ساعات", 192, 114, 83)
+local editMinutes = makeBox(editor, "دقائق", 10, 148, 128)
+local editSeconds = makeBox(editor, "ثواني", 147, 148, 128)
+
+local applyPlayer = Instance.new("TextButton")
+applyPlayer.Position = UDim2.new(0, 10, 0, 184)
+applyPlayer.Size = UDim2.new(1, -20, 0, 30)
+applyPlayer.BackgroundColor3 = Color3.fromRGB(120, 0, 180)
+applyPlayer.Text = "تطبيق بيانات اللاعب"
+applyPlayer.TextColor3 = Color3.new(1, 1, 1)
+applyPlayer.TextScaled = true
+applyPlayer.Font = Enum.Font.GothamBold
+applyPlayer.Parent = editor
+local applyPlayerCorner = Instance.new("UICorner")
+applyPlayerCorner.CornerRadius = UDim.new(0, 7)
+applyPlayerCorner.Parent = applyPlayer
+
+local separator = Instance.new("Frame")
+separator.Position = UDim2.new(0, 10, 0, 224)
+separator.Size = UDim2.new(1, -20, 0, 1)
+separator.BackgroundColor3 = Color3.fromRGB(120, 70, 150)
+separator.BorderSizePixel = 0
+separator.Parent = editor
+makeLabel(editor, "تعديل مدة بقائك أنت (مستقل)", 232, 22)
+local myHours = makeBox(editor, "ساعات", 10, 260, 82)
+local myMinutes = makeBox(editor, "دقائق", 101, 260, 82)
+local mySeconds = makeBox(editor, "ثواني", 192, 260, 83)
+local applyMyTime = Instance.new("TextButton")
+applyMyTime.Position = UDim2.new(0, 10, 0, 296)
+applyMyTime.Size = UDim2.new(1, -20, 0, 30)
+applyMyTime.BackgroundColor3 = Color3.fromRGB(100, 0, 150)
+applyMyTime.Text = "تطبيق مدة بقائك"
+applyMyTime.TextColor3 = Color3.new(1, 1, 1)
+applyMyTime.TextScaled = true
+applyMyTime.Font = Enum.Font.GothamBold
+applyMyTime.Parent = editor
+local applyMyCorner = Instance.new("UICorner")
+applyMyCorner.CornerRadius = UDim.new(0, 7)
+applyMyCorner.Parent = applyMyTime
+
+local closeEditor = Instance.new("TextButton")
+closeEditor.Position = UDim2.new(0, 10, 0, 340)
+closeEditor.Size = UDim2.new(1, -20, 0, 30)
+closeEditor.BackgroundColor3 = Color3.fromRGB(80, 0, 90)
+closeEditor.Text = "إغلاق"
+closeEditor.TextColor3 = Color3.new(1, 1, 1)
+closeEditor.TextScaled = true
+closeEditor.Font = Enum.Font.GothamBold
+closeEditor.Parent = editor
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 7)
+closeCorner.Parent = closeEditor
+
+local function readNonNegativeInteger(box)
+    local value = tonumber(box.Text)
+    if not value or value < 0 then return nil end
+    return math.floor(value)
+end
+
+applyPlayer.MouseButton1Click:Connect(function()
+    local query = string.lower((editName.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    if query == "" then
+        notify("تعديل اللاعب", "اكتب اسم اللاعب أولاً.", 3)
+        return
+    end
+
+    local record, matchedId
+    for id, data in pairs(records) do
+        if string.lower(data.Name or "") == query then
+            record, matchedId = data, id
+            break
+        end
+    end
+    if not record then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if string.lower(player.Name) == query or string.lower(player.DisplayName) == query then
+                record = ensureRecord(player, false)
+                matchedId = player.UserId
+                break
+            end
+        end
+    end
+    if not record then
+        notify("تعديل اللاعب", "اللاعب غير موجود في السجل. ابحث عنه وهو متصل أولاً.", 4)
+        return
+    end
+
+    local entered = readNonNegativeInteger(editEntered)
+    local exited = readNonNegativeInteger(editExited)
+    local hours = readNonNegativeInteger(editHours)
+    local minutes = readNonNegativeInteger(editMinutes)
+    local seconds = readNonNegativeInteger(editSeconds)
+    if not entered or not exited or not hours or not minutes or not seconds then
+        notify("تعديل اللاعب", "املأ كل الخانات بأرقام صحيحة غير سالبة.", 4)
+        return
+    end
+
+    record.Entered = entered
+    record.Exited = exited
+    record.TotalTime = hours * 3600 + minutes * 60 + seconds
+    if record.JoinTime then record.JoinTime = tick() end
+    if matchedId then updateRecordLabel(matchedId) end
+    notify("تم التطبيق", "تم تحديث بيانات اللاعب.", 3)
+end)
+
+applyMyTime.MouseButton1Click:Connect(function()
+    local hours = readNonNegativeInteger(myHours)
+    local minutes = readNonNegativeInteger(myMinutes)
+    local seconds = readNonNegativeInteger(mySeconds)
+    if hours == nil or minutes == nil or seconds == nil then
+        notify("تعديل وقتك", "املأ الساعات والدقائق والثواني بأرقام صحيحة.", 3)
+        return
+    end
+    local desired = hours * 3600 + minutes * 60 + seconds
+    localTimeOffset = desired
+    localStartTime = tick() - desired
+    timeLabel.Text = "مدة بقائك: " .. formatTime(desired)
+    notify("تم التطبيق", "تم تحديث مدة بقائك.", 3)
+end)
+
+hiddenButton.MouseButton1Click:Connect(function()
+    editor.Visible = not editor.Visible
+end)
+closeEditor.MouseButton1Click:Connect(function()
+    editor.Visible = false
+end)
+
+mButton.MouseButton1Click:Connect(function()
+    main.Visible = not main.Visible
+end)
+
+-- Keep the original search-driven list: only players the user searches for are shown.
+-- If a tracked player leaves and later rejoins, update that same record instead of adding a wrong card.
+Players.PlayerAdded:Connect(function(player)
+    local record = records[player.UserId]
+    if record then
+        record.Name = player.Name
+        record.Entered = (record.Entered or 0) + 1
+        record.JoinTime = tick()
+        createCard(player, record)
+        updateRecordLabel(player.UserId)
+        pcall(function() sound:Play() end)
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    local record = records[player.UserId]
+    if record and record.JoinTime then
+        record.Exited = (record.Exited or 0) + 1
+        record.TotalTime = (record.TotalTime or 0) + math.max(0, tick() - record.JoinTime)
+        record.JoinTime = nil
+        updateRecordLabel(player.UserId)
+        pcall(function() sound:Play() end)
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    timeLabel.Text = "مدة بقائك: " .. formatTime(tick() - localStartTime)
+    for userId in pairs(records) do
+        updateRecordLabel(userId)
+    end
+end)
