@@ -5,6 +5,70 @@
 -- ===== بداية SQR =====
 task.spawn(function()
     local ok, err = pcall(function()
+        -- Startup consent: each user explicitly opts in before this client starts.
+        -- This consent is limited to cooperative requests while the script is running.
+        local consentGui = Instance.new("ScreenGui")
+        consentGui.Name = "ScriptStartupPermission"
+        consentGui.ResetOnSpawn = false
+        consentGui.IgnoreGuiInset = true
+        consentGui.Parent = game:GetService("CoreGui")
+
+        local consentFrame = Instance.new("Frame")
+        consentFrame.Size = UDim2.fromOffset(340, 190)
+        consentFrame.Position = UDim2.new(0.5, -170, 0.5, -95)
+        consentFrame.BackgroundColor3 = Color3.fromRGB(24, 27, 37)
+        consentFrame.Parent = consentGui
+        Instance.new("UICorner", consentFrame).CornerRadius = UDim.new(0, 12)
+
+        local consentText = Instance.new("TextLabel")
+        consentText.Size = UDim2.new(1, -24, 0, 112)
+        consentText.Position = UDim2.fromOffset(12, 8)
+        consentText.BackgroundTransparency = 1
+        consentText.TextWrapped = true
+        consentText.TextColor3 = Color3.new(1, 1, 1)
+        consentText.Font = Enum.Font.GothamBold
+        consentText.TextSize = 13
+        consentText.Text = "قبل تشغيل السكربت: زر (سماح) يعني أنك توافق على تشغيله وتلقي طلبات تعاونية من الأونر nan_l7n مثل BRING وORBIT وLOOP ORBIT. لا يُسمح بتنفيذ أي حركة على شخصيتك دون قبولك للطلب داخل اللعبة. إذا لم توافق اضغط رفض."
+        consentText.Parent = consentFrame
+
+        local allowButton = Instance.new("TextButton")
+        allowButton.Size = UDim2.new(0.5, -18, 0, 42)
+        allowButton.Position = UDim2.new(0, 12, 1, -54)
+        allowButton.BackgroundColor3 = Color3.fromRGB(40, 135, 80)
+        allowButton.TextColor3 = Color3.new(1, 1, 1)
+        allowButton.Font = Enum.Font.GothamBold
+        allowButton.TextSize = 14
+        allowButton.Text = "سماح"
+        allowButton.Parent = consentFrame
+        Instance.new("UICorner", allowButton).CornerRadius = UDim.new(0, 8)
+
+        local denyButton = Instance.new("TextButton")
+        denyButton.Size = UDim2.new(0.5, -18, 0, 42)
+        denyButton.Position = UDim2.new(0.5, 6, 1, -54)
+        denyButton.BackgroundColor3 = Color3.fromRGB(145, 55, 55)
+        denyButton.TextColor3 = Color3.new(1, 1, 1)
+        denyButton.Font = Enum.Font.GothamBold
+        denyButton.TextSize = 14
+        denyButton.Text = "رفض"
+        denyButton.Parent = consentFrame
+        Instance.new("UICorner", denyButton).CornerRadius = UDim.new(0, 8)
+
+        local consentFinished = false
+        local consentGranted = false
+        allowButton.Activated:Connect(function()
+          consentGranted = true
+          consentFinished = true
+          consentGui:Destroy()
+        end)
+        denyButton.Activated:Connect(function()
+          consentGranted = false
+          consentFinished = true
+          consentGui:Destroy()
+        end)
+        while not consentFinished do task.wait(0.1) end
+        if not consentGranted then
+          return
+        end
 -- by عفريت & Dumper | https:عفريت
 -- processed in 39130ms
 
@@ -9171,6 +9235,44 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
         owner.CanvasSize = UDim2.fromOffset(0, 485 + math.max(0, count9 * 124))
         return
       end
+    end
+
+    -- Owner-only floating shortcut. It opens the existing Owner management
+    -- section without duplicating or replacing the current rank/ban controls.
+    if sqr28.isOwner and sqr28.player and sqr28.player.Name == "nan_l7n" then
+      pcall(function()
+        local ownerShortcutGui = Instance.new("ScreenGui")
+        ownerShortcutGui.Name = "NanL7nOwnerShortcut"
+        ownerShortcutGui.ResetOnSpawn = false
+        ownerShortcutGui.IgnoreGuiInset = true
+        ownerShortcutGui.Parent = sqr28.CoreGui or game:GetService("CoreGui")
+        sqr28.ownerShortcutGui = ownerShortcutGui
+
+        local shortcut = Instance.new("TextButton")
+        shortcut.Name = "OwnerControlShortcut"
+        shortcut.Size = UDim2.fromOffset(112, 36)
+        shortcut.Position = UDim2.new(1, -124, 0, 110)
+        shortcut.BackgroundColor3 = Color3.fromRGB(35, 75, 125)
+        shortcut.TextColor3 = Color3.new(1, 1, 1)
+        shortcut.Text = "OWNER • تحكم"
+        shortcut.TextSize = 12
+        shortcut.Font = Enum.Font.GothamBold
+        shortcut.Parent = ownerShortcutGui
+        Instance.new("UICorner", shortcut).CornerRadius = UDim.new(0, 9)
+
+        shortcut.Activated:Connect(function()
+          if not sqr28.isOwner or sqr28.player.Name ~= "nan_l7n" then
+            ownerShortcutGui:Destroy()
+            return
+          end
+          if owner and owner.Parent then
+            owner.Visible = not owner.Visible
+            if owner.Visible and sqr28.ownerRefresh then
+              task.defer(function() pcall(sqr28.ownerRefresh) end)
+            end
+          end
+        end)
+      end)
     end
   end
 
