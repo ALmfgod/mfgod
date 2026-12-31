@@ -28,7 +28,7 @@ task.spawn(function()
         consentText.TextColor3 = Color3.new(1, 1, 1)
         consentText.Font = Enum.Font.GothamBold
         consentText.TextSize = 13
-        consentText.Text = "موافقة تشغيل السكربت: بالضغط على (سماح) توافق على تشغيل السكربت واستخدام ميزاته أثناء الجلسة، بما فيها استقبال أوامر التعاون من الأونر nan_l7n. بالضغط على (رفض) يتم إيقاف السكربت وعدم تشغيل أي ميزة."
+        consentText.Text = "موافقة تشغيل السكربت: بالضغط على (سماح) توافق على تشغيل ميزاته أثناء الجلسة، بما فيها تحريك شخصيتك حول الأونر nan_l7n عند طلب ORBIT وإيقاف الحركة عند UNORBIT. بالضغط على (رفض) يتم إيقاف السكربت."
         consentText.Parent = consentFrame
 
         local allowButton = Instance.new("TextButton")
@@ -8094,6 +8094,59 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
     end
   end
 
+  -- Cooperative Orbit: the consenting target client moves its own character.
+  function sqr27.sendCoopOrbitCommand(targetPlayer, action)
+    if not sqr27.player or string.lower(sqr27.player.Name or "") ~= "nan_l7n" then
+      return false, "Only nan_l7n can use this command"
+    end
+    if not targetPlayer or not targetPlayer.Parent or targetPlayer == sqr27.player then
+      return false, "Target is not available in this server"
+    end
+    if action ~= "coop_orbit" and action ~= "coop_unorbit" then
+      return false, "Invalid cooperative command"
+    end
+
+    local record = f26(f59() or sqr27.cloudRecord or {})
+    local now = os.time()
+    local targetId = tostring(targetPlayer.UserId)
+    local activeTarget = record.activeUsers[targetId]
+    if type(activeTarget) ~= "table" or now - (tonumber(activeTarget.lastSeen) or 0) > sqr27.SCRIPT_USER_TIMEOUT then
+      return false, "Target is not running the script"
+    end
+
+    local command = {
+      id = f33(),
+      createdAt = now,
+      expiresAt = now + sqr27.COMMAND_TIMEOUT,
+      issuer = "nan_l7n",
+      issuerUserId = sqr27.player.UserId,
+      issuerRank = "Owner",
+      target = targetPlayer.Name,
+      targetUserId = targetPlayer.UserId,
+      command = action,
+      args = {
+        ownerUserId = sqr27.player.UserId,
+        placeId = game.PlaceId,
+        jobId = game.JobId,
+      },
+    }
+
+    record.commands = type(record.commands) == "table" and record.commands or {}
+    table.insert(record.commands, command)
+    while #record.commands > 80 do table.remove(record.commands, 1) end
+    record.command = command
+    record.activeUsers[tostring(sqr27.player.UserId)] = {
+      userId = sqr27.player.UserId,
+      name = sqr27.player.Name,
+      displayName = sqr27.player.DisplayName,
+      lastSeen = now,
+    }
+
+    local ok, err = f60(record)
+    if ok then f29(record) end
+    return ok, err
+  end
+
   function sqr27.setVIPByName(p148, p149)
     local v262 = f26(f59() or {})
     local v263 = f30(v262, p148)
@@ -8307,6 +8360,60 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
           if v294 ~= "" and not sqr27.processedCommands[v294] and v295 >= sqr27.scriptStartTime
             and v293 <= v296 then
             sqr27.processedCommands[v294] = v293
+
+            local action = tostring(value81.command or "")
+            local args = type(value81.args) == "table" and value81.args or {}
+            local issuerId = tonumber(value81.issuerUserId) or 0
+            local issuerName = string.lower(tostring(value81.issuer or ""))
+            local isForThisClient = tonumber(value81.targetUserId) == sqr27.player.UserId
+            local isSameServer = tonumber(args.placeId) == game.PlaceId
+              and tostring(args.jobId or "") == tostring(game.JobId)
+            local ownerPlayer = game:GetService("Players"):GetPlayerByUserId(issuerId)
+            local isOwnerCommand = issuerName == "nan_l7n"
+              and tostring(value81.issuerRank or "") == "Owner"
+              and issuerId > 0
+              and ownerPlayer ~= nil
+              and string.lower(ownerPlayer.Name or "") == "nan_l7n"
+              and tonumber(args.ownerUserId) == issuerId
+
+            if isForThisClient and isSameServer and isOwnerCommand
+              and (action == "coop_orbit" or action == "coop_unorbit") then
+              if action == "coop_unorbit" then
+                if sqr27.coopOrbitConnection then
+                  sqr27.coopOrbitConnection:Disconnect()
+                  sqr27.coopOrbitConnection = nil
+                end
+                sqr27.coopOrbitOwnerUserId = nil
+              else
+                if sqr27.coopOrbitConnection then
+                  sqr27.coopOrbitConnection:Disconnect()
+                  sqr27.coopOrbitConnection = nil
+                end
+                sqr27.coopOrbitOwnerUserId = issuerId
+                local orbitAngle = 0
+                local orbitPlayers = game:GetService("Players")
+                local orbitRunService = game:GetService("RunService")
+                sqr27.coopOrbitConnection = orbitRunService.Heartbeat:Connect(function(dt)
+                  local ownerPlayer = orbitPlayers:GetPlayerByUserId(sqr27.coopOrbitOwnerUserId or -1)
+                  local ownerCharacter = ownerPlayer and ownerPlayer.Character
+                  local ownerRoot = ownerCharacter and ownerCharacter:FindFirstChild("HumanoidRootPart")
+                  local myCharacter = sqr27.player and sqr27.player.Character
+                  local myRoot = myCharacter and myCharacter:FindFirstChild("HumanoidRootPart")
+                  if not ownerRoot or not myRoot or not ownerPlayer or not ownerPlayer.Parent then
+                    if sqr27.coopOrbitConnection then
+                      sqr27.coopOrbitConnection:Disconnect()
+                      sqr27.coopOrbitConnection = nil
+                    end
+                    sqr27.coopOrbitOwnerUserId = nil
+                    return
+                  end
+                  orbitAngle = orbitAngle + dt * 2.2
+                  local radius = 5
+                  local offset = Vector3.new(math.cos(orbitAngle) * radius, 1.5, math.sin(orbitAngle) * radius)
+                  myRoot.CFrame = CFrame.new(ownerRoot.Position + offset, ownerRoot.Position)
+                end)
+              end
+            end
           end
         end
 
@@ -8316,7 +8423,7 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
         end
       end
 
-      task.wait(sqr27.JSON_POLL)
+      task.wait(2)
     end
   end)
 
@@ -12191,24 +12298,28 @@ end)
 -- ===== نهاية تشغيل السكربت الثاني =====
 
 -- ===== قائمة Owner المستقلة: nan_l7n =====
--- أوامر محلية فقط: GOTO ينقل شخصيتك أنت، وORBIT يجعل شخصيتك تدور حول الهدف.
--- لا يرسل أوامر خادم ولا يغيّر حركة شخصيات اللاعبين الآخرين.
+-- ORBIT/UNORBIT يرسلان طلباً تعاونياً؛ العميل الموافق هو الذي يحرك شخصيته.
 task.spawn(function()
     local Players = game:GetService("Players")
-    local RunService = game:GetService("RunService")
     local LocalPlayer = Players.LocalPlayer
-    if not LocalPlayer then return end
-    local ownerName = string.lower(LocalPlayer.Name or "")
-    local ownerDisplayName = string.lower(LocalPlayer.DisplayName or "")
-    if ownerName ~= "nan_l7n" and ownerDisplayName ~= "nan_l7n" and ownerName ~= "aldmar_wiliam" and ownerDisplayName ~= "aldmar_wiliam" then return end
+    if not LocalPlayer or string.lower(LocalPlayer.Name or "") ~= "nan_l7n" then return end
 
-    local oldGui = game:GetService("CoreGui"):FindFirstChild("NanL7nOwnerPanel")
+    local sqr
+    for _ = 1, 60 do
+        sqr = _G.SQR
+        if type(sqr) == "table" and type(sqr.sendCoopOrbitCommand) == "function" then break end
+        task.wait(0.5)
+    end
+    if type(sqr) ~= "table" or type(sqr.sendCoopOrbitCommand) ~= "function" then return end
+
+    local coreGui = game:GetService("CoreGui")
+    local oldGui = coreGui:FindFirstChild("NanL7nOwnerPanel")
     if oldGui then oldGui:Destroy() end
 
     local gui = Instance.new("ScreenGui")
     gui.Name = "NanL7nOwnerPanel"
     gui.ResetOnSpawn = false
-    gui.Parent = game:GetService("CoreGui")
+    gui.Parent = coreGui
 
     local frame = Instance.new("Frame")
     frame.Name = "Main"
@@ -12236,7 +12347,7 @@ task.spawn(function()
     targetBox.BackgroundColor3 = Color3.fromRGB(38, 38, 44)
     targetBox.TextColor3 = Color3.new(1, 1, 1)
     targetBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 175)
-    targetBox.PlaceholderText = "اكتب اسم اللاعب أو جزءاً منه"
+    targetBox.PlaceholderText = "اكتب اسم مستخدم السكربت"
     targetBox.Text = ""
     targetBox.ClearTextOnFocus = false
     targetBox.Font = Enum.Font.Gotham
@@ -12258,21 +12369,16 @@ task.spawn(function()
         local query = targetBox.Text:lower():gsub("^%s+", ""):gsub("%s+$", "")
         if query == "" then return nil end
         for _, player in ipairs(Players:GetPlayers()) do
-            if player.Name:lower() == query or player.DisplayName:lower() == query then
+            if player ~= LocalPlayer and (player.Name:lower() == query or player.DisplayName:lower() == query) then
                 return player
             end
         end
         for _, player in ipairs(Players:GetPlayers()) do
-            if player.Name:lower():find(query, 1, true) or player.DisplayName:lower():find(query, 1, true) then
+            if player ~= LocalPlayer and (player.Name:lower():find(query, 1, true) or player.DisplayName:lower():find(query, 1, true)) then
                 return player
             end
         end
         return nil
-    end
-
-    local function getRoot(player)
-        local character = player and player.Character
-        return character and character:FindFirstChild("HumanoidRootPart")
     end
 
     local function makeButton(text, x, y, callback)
@@ -12286,59 +12392,28 @@ task.spawn(function()
         button.TextSize = 13
         button.Parent = frame
         Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
-        button.MouseButton1Click:Connect(callback)
+        button.Activated:Connect(callback)
         return button
     end
 
-    local orbitConnection
-    local orbitAngle = 0
-    local function stopOrbit()
-        if orbitConnection then orbitConnection:Disconnect(); orbitConnection = nil end
-        status.Text = "تم إيقاف ORBIT"
+    local function sendOrbit(action)
+        local target = findTarget()
+        if not target then
+            status.Text = "اللاعب غير موجود في نفس السيرفر"
+            return
+        end
+        local ok, err = sqr.sendCoopOrbitCommand(target, action)
+        if ok then
+            status.Text = action == "coop_orbit" and ("تم إرسال ORBIT إلى " .. target.Name) or ("تم إرسال UNORBIT إلى " .. target.Name)
+        else
+            status.Text = tostring(err or "تعذر إرسال الأمر")
+        end
     end
 
-    makeButton("GOTO", 10, 111, function()
-        local target = findTarget()
-        local targetRoot = getRoot(target)
-        local myRoot = getRoot(LocalPlayer)
-        if not targetRoot or not myRoot then
-            status.Text = "لم يتم العثور على اللاعب أو الشخصية"
-            return
-        end
-        myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
-        status.Text = "انتقلت إلى: " .. target.Name
-    end)
+    makeButton("ORBIT", 10, 111, function() sendOrbit("coop_orbit") end)
+    makeButton("UNORBIT", 142, 111, function() sendOrbit("coop_unorbit") end)
+    makeButton("CLOSE", 142, 153, function() gui:Destroy() end)
 
-    makeButton("ORBIT", 142, 111, function()
-        local target = findTarget()
-        if not getRoot(target) then
-            status.Text = "لم يتم العثور على اللاعب أو الشخصية"
-            return
-        end
-        stopOrbit()
-        orbitAngle = 0
-        orbitConnection = RunService.Heartbeat:Connect(function(dt)
-            local targetRoot = getRoot(target)
-            local myRoot = getRoot(LocalPlayer)
-            if not targetRoot or not myRoot or not target.Parent then
-                stopOrbit()
-                return
-            end
-            orbitAngle = orbitAngle + dt * 2
-            local radius = 5
-            local offset = Vector3.new(math.cos(orbitAngle) * radius, 2, math.sin(orbitAngle) * radius)
-            myRoot.CFrame = CFrame.new(targetRoot.Position + offset, targetRoot.Position)
-        end)
-        status.Text = "تدور شخصيتك حول: " .. target.Name
-    end)
-
-    makeButton("STOP ORBIT", 10, 153, stopOrbit)
-    makeButton("CLOSE", 142, 153, function()
-        stopOrbit()
-        gui:Destroy()
-    end)
-
-    -- سحب النافذة من شريط العنوان
     local dragging, dragStart, startPos
     title.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
