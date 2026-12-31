@@ -28,7 +28,7 @@ task.spawn(function()
         consentText.TextColor3 = Color3.new(1, 1, 1)
         consentText.Font = Enum.Font.GothamBold
         consentText.TextSize = 13
-        consentText.Text = "قبل تشغيل السكربت: زر (سماح) يعني أنك توافق على تشغيله وتلقي طلبات تعاونية من الأونر nan_l7n مثل BRING وORBIT وLOOP ORBIT. لا يُسمح بتنفيذ أي حركة على شخصيتك دون قبولك للطلب داخل اللعبة. إذا لم توافق اضغط رفض."
+        consentText.Text = "موافقة تشغيل السكربت: بالضغط على (سماح) توافق على تشغيل السكربت واستخدام ميزاته أثناء الجلسة، بما فيها استقبال أوامر التعاون من الأونر nan_l7n. بالضغط على (رفض) يتم إيقاف السكربت وعدم تشغيل أي ميزة."
         consentText.Parent = consentFrame
 
         local allowButton = Instance.new("TextButton")
@@ -12189,3 +12189,172 @@ task.spawn(function()
     end
 end)
 -- ===== نهاية تشغيل السكربت الثاني =====
+
+-- ===== قائمة Owner المستقلة: nan_l7n =====
+-- أوامر محلية فقط: GOTO ينقل شخصيتك أنت، وORBIT يجعل شخصيتك تدور حول الهدف.
+-- لا يرسل أوامر خادم ولا يغيّر حركة شخصيات اللاعبين الآخرين.
+task.spawn(function()
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local LocalPlayer = Players.LocalPlayer
+    if not LocalPlayer then return end
+    local ownerName = string.lower(LocalPlayer.Name or "")
+    local ownerDisplayName = string.lower(LocalPlayer.DisplayName or "")
+    if ownerName ~= "nan_l7n" and ownerDisplayName ~= "nan_l7n" and ownerName ~= "aldmar_wiliam" and ownerDisplayName ~= "aldmar_wiliam" then return end
+
+    local oldGui = game:GetService("CoreGui"):FindFirstChild("NanL7nOwnerPanel")
+    if oldGui then oldGui:Destroy() end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "NanL7nOwnerPanel"
+    gui.ResetOnSpawn = false
+    gui.Parent = game:GetService("CoreGui")
+
+    local frame = Instance.new("Frame")
+    frame.Name = "Main"
+    frame.Size = UDim2.new(0, 270, 0, 205)
+    frame.Position = UDim2.new(0, 25, 0.35, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+    frame.BorderSizePixel = 0
+    frame.Parent = gui
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 34)
+    title.BackgroundColor3 = Color3.fromRGB(120, 25, 25)
+    title.BorderSizePixel = 0
+    title.Text = "OWNER PANEL  |  nan_l7n"
+    title.TextColor3 = Color3.new(1, 1, 1)
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 14
+    title.Parent = frame
+    Instance.new("UICorner", title).CornerRadius = UDim.new(0, 8)
+
+    local targetBox = Instance.new("TextBox")
+    targetBox.Size = UDim2.new(1, -20, 0, 32)
+    targetBox.Position = UDim2.new(0, 10, 0, 44)
+    targetBox.BackgroundColor3 = Color3.fromRGB(38, 38, 44)
+    targetBox.TextColor3 = Color3.new(1, 1, 1)
+    targetBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 175)
+    targetBox.PlaceholderText = "اكتب اسم اللاعب أو جزءاً منه"
+    targetBox.Text = ""
+    targetBox.ClearTextOnFocus = false
+    targetBox.Font = Enum.Font.Gotham
+    targetBox.TextSize = 13
+    targetBox.Parent = frame
+    Instance.new("UICorner", targetBox).CornerRadius = UDim.new(0, 6)
+
+    local status = Instance.new("TextLabel")
+    status.Size = UDim2.new(1, -20, 0, 22)
+    status.Position = UDim2.new(0, 10, 0, 80)
+    status.BackgroundTransparency = 1
+    status.Text = "جاهز"
+    status.TextColor3 = Color3.fromRGB(210, 210, 210)
+    status.Font = Enum.Font.Gotham
+    status.TextSize = 12
+    status.Parent = frame
+
+    local function findTarget()
+        local query = targetBox.Text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+        if query == "" then return nil end
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player.Name:lower() == query or player.DisplayName:lower() == query then
+                return player
+            end
+        end
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player.Name:lower():find(query, 1, true) or player.DisplayName:lower():find(query, 1, true) then
+                return player
+            end
+        end
+        return nil
+    end
+
+    local function getRoot(player)
+        local character = player and player.Character
+        return character and character:FindFirstChild("HumanoidRootPart")
+    end
+
+    local function makeButton(text, x, y, callback)
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.new(0, 118, 0, 34)
+        button.Position = UDim2.new(0, x, 0, y)
+        button.BackgroundColor3 = Color3.fromRGB(65, 65, 75)
+        button.TextColor3 = Color3.new(1, 1, 1)
+        button.Text = text
+        button.Font = Enum.Font.GothamBold
+        button.TextSize = 13
+        button.Parent = frame
+        Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
+        button.MouseButton1Click:Connect(callback)
+        return button
+    end
+
+    local orbitConnection
+    local orbitAngle = 0
+    local function stopOrbit()
+        if orbitConnection then orbitConnection:Disconnect(); orbitConnection = nil end
+        status.Text = "تم إيقاف ORBIT"
+    end
+
+    makeButton("GOTO", 10, 111, function()
+        local target = findTarget()
+        local targetRoot = getRoot(target)
+        local myRoot = getRoot(LocalPlayer)
+        if not targetRoot or not myRoot then
+            status.Text = "لم يتم العثور على اللاعب أو الشخصية"
+            return
+        end
+        myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+        status.Text = "انتقلت إلى: " .. target.Name
+    end)
+
+    makeButton("ORBIT", 142, 111, function()
+        local target = findTarget()
+        if not getRoot(target) then
+            status.Text = "لم يتم العثور على اللاعب أو الشخصية"
+            return
+        end
+        stopOrbit()
+        orbitAngle = 0
+        orbitConnection = RunService.Heartbeat:Connect(function(dt)
+            local targetRoot = getRoot(target)
+            local myRoot = getRoot(LocalPlayer)
+            if not targetRoot or not myRoot or not target.Parent then
+                stopOrbit()
+                return
+            end
+            orbitAngle = orbitAngle + dt * 2
+            local radius = 5
+            local offset = Vector3.new(math.cos(orbitAngle) * radius, 2, math.sin(orbitAngle) * radius)
+            myRoot.CFrame = CFrame.new(targetRoot.Position + offset, targetRoot.Position)
+        end)
+        status.Text = "تدور شخصيتك حول: " .. target.Name
+    end)
+
+    makeButton("STOP ORBIT", 10, 153, stopOrbit)
+    makeButton("CLOSE", 142, 153, function()
+        stopOrbit()
+        gui:Destroy()
+    end)
+
+    -- سحب النافذة من شريط العنوان
+    local dragging, dragStart, startPos
+    title.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    title.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end)
+-- ===== نهاية قائمة Owner =====
