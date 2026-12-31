@@ -8424,7 +8424,7 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
         end
       end
 
-      task.wait(2)
+      task.wait(5)
     end
   end)
 
@@ -8446,7 +8446,7 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
 
       f29(v297)
       f60(v297)
-      task.wait(10)
+      task.wait(30)
     end
   end)
 
@@ -8465,16 +8465,8 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
     return textLabel18
   end
 
-  task.spawn(function()
-    while sqr27.remoteCommandAlive do
-      task.wait(10)
-      local v299 = f59()
-
-      if v299 then
-        f29(v299)
-      end
-    end
-  end)
+  -- Cloud cache is refreshed by the active-user heartbeat loop above.
+  -- Avoid a second redundant GET loop that increases Supabase egress.
 
   sqr28 = _G.SQR
 
