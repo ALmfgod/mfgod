@@ -9074,16 +9074,11 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
           end
         end
 
-        local v342 = {}
-
-        for index64, value91 in ipairs(sqr28.Players:GetPlayers()) do
-          v342[tostring(value91.UserId)] = true
-        end
-
+        -- Keep users reported by the shared script registry even when they are
+        -- playing in a different Roblox server. The old local-server check
+        -- incorrectly hid valid users from the Owner panel.
         for key30 in pairs(sqr28.ownerKnownUsers) do
-          if not v342[key30] then
-            sqr28.ownerKnownUsers[key30] = nil
-          elseif not v341[key30] and not (sqr28.cloudRecord.activeUsers or {})[key30] then
+          if not v341[key30] and not (sqr28.cloudRecord.activeUsers or {})[key30] then
             sqr28.ownerKnownUsers[key30] = nil
           end
         end
