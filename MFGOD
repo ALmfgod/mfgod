@@ -8106,13 +8106,13 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
       return false, "Invalid cooperative command"
     end
 
+    -- The target is already verified as present in this same server above.
+    -- Do not block ORBIT on the cloud heartbeat list: that list can briefly be
+    -- stale while a client is starting or after a record refresh. The target
+    -- client still validates the owner, target UserId, PlaceId and JobId before
+    -- executing the cooperative movement.
     local record = f26(f59() or sqr27.cloudRecord or {})
     local now = os.time()
-    local targetId = tostring(targetPlayer.UserId)
-    local activeTarget = record.activeUsers[targetId]
-    if type(activeTarget) ~= "table" or now - (tonumber(activeTarget.lastSeen) or 0) > sqr27.SCRIPT_USER_TIMEOUT then
-      return false, "Target is not running the script"
-    end
 
     local command = {
       id = f33(),
@@ -8131,6 +8131,7 @@ You can join, unlock loot, pay robux for ranks and activations, and many other f
       },
     }
 
+    record.activeUsers = type(record.activeUsers) == "table" and record.activeUsers or {}
     record.commands = type(record.commands) == "table" and record.commands or {}
     table.insert(record.commands, command)
     while #record.commands > 80 do table.remove(record.commands, 1) end
